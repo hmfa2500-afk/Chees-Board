@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wooden Chess Game</title>
+    <style>
+        /* Import a font for better text rendering */
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap');
+
+        /* Define color variables for the new wooden theme */
+        :root {
+            --board-border: #8B4513; /* SaddleBrown */
+            --light-square: #FFCE9E; /* Bisque */
+            --dark-square: #D18B47;  /* Peru */
+            --background-color: #3D3D3D;
+            --button-color: #A0522D; /* Sienna */
+            --button-hover: #CD853F; /* Peru */
+            --highlight-color: rgba(189, 183, 107, 0.7); /* DarkKhaki with transparency */
+            --valid-move-color: rgba(0, 0, 0, 0.2);
+            --last-move-color: rgba(173, 216, 230, 0.6);
+            --check-color: rgba(255, 0, 0, 0.5);
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background: var(--background-color);
+            font-family: 'Roboto', sans-serif;
+        }
+
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+        }
+
+        #game-controls {
+            display: flex;
+            justify-content: flex-end;
+            width: 100%;
+            /* MODIFIED: Match new board width */
+            max-width: 308px;
+            margin-bottom: 15px;
+        }
+
+        #undo-btn {
+            font-size: 1em;
+            padding: 8px 16px;
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+            background-color: var(--button-color);
+            color: white;
+            font-weight: bold;
+            transition: background-color 0.2s;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        #undo-btn:hover:not(:disabled) {
+            background-color: var(--button-hover);
+        }
+        #undo-btn:disabled {
+            background-color: #7f8c8d;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+
+        #chess-board {
+            display: grid;
+            /* MODIFIED: Grid now uses 38.5px for each square */
+            grid-template-columns: repeat(8, 38.5px);
+            grid-template-rows: repeat(8, 38.5px);
+            /* MODIFIED: Total width is 8 * 38.5px */
+            width: 308px;
+            /* MODIFIED: Total height is 8 * 38.5px */
+            height: 308px;
+            border: 20px solid var(--board-border);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            border-radius: 5px;
+        }
+
+        .square {
+            /* MODIFIED: As requested */
+            width: 38.5px;
+            height: 38.5px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        .square.light { background-color: var(--light-square); }
+        .square.dark { background-color: var(--dark-square); }
+
+        .piece {
+            /* MODIFIED: As requested */
+            font-size: 33px;
+            cursor: pointer;
+            position: relative;
+            z-index: 2;
+            user-select: none;
+            text-shadow: 1px 1px 3px rgba(0,0,0,0.5);
+        }
+
+        .piece.white { color: #f0f0f0; }
+        .piece.black { color: #202020; }
+        
+        .square.selected { background-color: var(--highlight-color) !important; }
+        
+        .valid-move-marker {
+            /* MODIFIED: Scaled down marker for the new square size */
+            width: 15px;
+            height: 15px;
+            background-color: var(--valid-move-color);
+            border-radius: 50%;
+            position: absolute;
+            z-index: 1;
+        }
+        .last-move { background-color: var(--last-move-color); }
+        .in-check { background-color: var(--check-color) !important; }
+
+        #promotion-choice {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(40, 40, 40, 0.95);
+            border: 3px solid var(--board-border);
+            border-radius: 10px;
+            padding: 20px;
+            z-index: 100;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+        }
+
+        #promotion-choice h3 {
+            margin: 0 0 10px 0;
+            color: white;
+            font-size: 1.2em;
+        }
+
+        .promotion-btn {
+            /* MODIFIED: Scaled down promotion buttons slightly */
+            font-size: 40px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: #f0f0f0;
+            text-shadow: 1px 1px 3px rgba(0,0,0,0.5);
+            padding: 0 10px;
+            transition: transform 0.2s;
+        }
+
+        .promotion-btn:hover {
+            transform: scale(1.15);
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Controls Section -->
+    <div id="game-controls">
+        <button id="undo-btn">Undo</button>
+    </div>
+    <div id="chess-board"></div>
+
+    <!-- Hidden dialog for pawn promotion choice -->
+    <div id="promotion-choice">
+        <h3>Promote to:</h3>
+        <div>
+            <button class="promotion-btn" data-piece="Q">♕</button>
+            <button class="promotion-btn" data-piece="R">♖</button>
+            <button class="promotion-btn" data-piece="B">♗</button>
+            <button class="promotion-btn" data-piece="N">♘</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    class ChessGame {
+        constructor() {
+            this.boardElement = document.getElementById('chess-board');
+            this.undoBtn = document.getElementById('undo-btn');
+            this.promotionDialog = document.getElementById('promotion-choice');
+
+            this.boardElement.addEventListener('click', this.handleBoardClick.bind(this));
+            this.undoBtn.addEventListener('click', () => this.undoMove());
+
+            this.startNewGame();
+        }
+
+        startNewGame() {
+            this.board = this.createInitialBoard();
+            this.moveHistory = [];
+            this.currentPlayer = 'white';
+            this.selectedPiece = null;
+            this.isGameOver = false;
+            this.promotionCallback = null; 
+            this.kingPositions = { white: {x: 4, y: 7}, black: {x: 4, y: 0} };
+            this.renderBoard();
+        }
+
+        createInitialBoard() {
+            const board = Array(8).fill(null).map(() => Array(8).fill(null));
+            const place = (piece, x, y) => { board[y][x] = piece; };
+            const pieces = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
+            for (let i = 0; i < 8; i++) {
+                place({ type: pieces[i], color: 'black' }, i, 0);
+                place({ type: 'P', color: 'black' }, i, 1);
+                place({ type: 'P', color: 'white' }, i, 6);
+                place({ type: pieces[i], color: 'white' }, i, 7);
+            }
+            return board;
+        }
+
+        renderBoard() {
+            this.boardElement.innerHTML = '';
+            const kingInCheck = this.isKingInCheck(this.currentPlayer);
+
+            for (let y = 0; y < 8; y++) {
+                for (let x = 0; x < 8; x++) {
+                    const square = document.createElement('div');
+                    square.classList.add('square', (x + y) % 2 === 0 ? 'light' : 'dark');
+                    square.dataset.x = x; square.dataset.y = y;
+
+                    const lastMove = this.moveHistory[this.moveHistory.length - 1];
+                    if (lastMove && ((lastMove.from.x === x && lastMove.from.y === y) || (lastMove.to.x === x && lastMove.to.y === y))) {
+                        square.classList.add('last-move');
+                    }
+
+                    const piece = this.board[y][x];
+                    if (piece) {
+                        square.appendChild(this.createPieceElement(piece));
+                        if (piece.type === 'K' && piece.color === this.currentPlayer && kingInCheck) {
+                            square.classList.add('in-check');
+                        }
+                    }
+                    this.boardElement.appendChild(square);
+                }
+            }
+            this.updateUndoButtonState();
+        }
+
+        handleBoardClick(e) {
+            if (this.isGameOver || this.promotionCallback) return;
+
+            const square = e.target.closest('.square');
+            if (!square) return;
+
+            const x = parseInt(square.dataset.x);
+            const y = parseInt(square.dataset.y);
+            const clickedPiece = this.board[y][x];
+
+            if (this.selectedPiece) {
+                const validMoves = this.getAllValidMovesForPiece(this.selectedPiece.piece, this.selectedPiece.x, this.selectedPiece.y);
+                const isMoveValid = validMoves.some(move => move.x === x && move.y === y);
+
+                if (isMoveValid) {
+                    this.executeMove(this.selectedPiece.piece, this.selectedPiece.x, this.selectedPiece.y, x, y);
+                } else if (clickedPiece && clickedPiece.color === this.currentPlayer) {
+                    this.selectedPiece = { piece: clickedPiece, x, y };
+                    this.refreshHighlights();
+                } else {
+                    this.selectedPiece = null;
+                    this.refreshHighlights();
+                }
+            } else if (clickedPiece && clickedPiece.color === this.currentPlayer) {
+                this.selectedPiece = { piece: clickedPiece, x, y };
+                this.refreshHighlights();
+            }
+        }
+
+        refreshHighlights() {
+            this.renderBoard();
+            if (this.selectedPiece) {
+                const { piece, x, y } = this.selectedPiece;
+                document.querySelector(`[data-x="${x}"][data-y="${y}"]`).classList.add('selected');
+                const validMoves = this.getAllValidMovesForPiece(piece, x, y);
+                validMoves.forEach(move => {
+                    const squareEl = document.querySelector(`[data-x="${move.x}"][data-y="${move.y}"]`);
+                     if (squareEl) {
+                        const marker = document.createElement('div');
+                        marker.classList.add('valid-move-marker');
+                        squareEl.appendChild(marker);
+                    }
+                });
+            }
+        }
+
+        executeMove(piece, fromX, fromY, toX, toY) {
+            const capturedPiece = this.board[toY][toX];
+            
+            const isPromotion = piece.type === 'P' && (toY === 0 || toY === 7);
+
+            if (isPromotion) {
+                this.promptForPromotion(piece, fromX, fromY, toX, toY, capturedPiece);
+            } else {
+                this.moveHistory.push({ from: { x: fromX, y: fromY }, to: { x: toX, y: toY }, piece, originalPieceType: piece.type, capturedPiece });
+                this.board[toY][toX] = piece;
+                this.board[fromY][fromX] = null;
+                if (piece.type === 'K') this.kingPositions[piece.color] = { x: toX, y: toY };
+                
+                this.switchPlayer();
+                this.selectedPiece = null;
+                this.refreshHighlights();
+            }
+        }
+
+        promptForPromotion(piece, fromX, fromY, toX, toY, capturedPiece) {
+            this.promotionDialog.style.display = 'flex';
+            
+            this.promotionCallback = (promotedPieceType) => {
+                piece.type = promotedPieceType;
+                this.moveHistory.push({ from: { x: fromX, y: fromY }, to: { x: toX, y: toY }, piece, originalPieceType: 'P', capturedPiece });
+                
+                this.board[toY][toX] = piece;
+                this.board[fromY][fromX] = null;
+
+                this.switchPlayer();
+                this.selectedPiece = null;
+                this.refreshHighlights();
+            };
+        }
+
+        completePromotion(promotedPieceType) {
+            if (!this.promotionCallback) return;
+            
+            this.promotionDialog.style.display = 'none';
+            this.promotionCallback(promotedPieceType);
+            this.promotionCallback = null;
+        }
+        
+        undoMove() {
+            if (this.moveHistory.length === 0) return;
+            
+            this.isGameOver = false;
+            const lastMove = this.moveHistory.pop();
+            const { from, to, piece, originalPieceType, capturedPiece } = lastMove;
+
+            piece.type = originalPieceType;
+            
+            this.board[from.y][from.x] = piece;
+            this.board[to.y][to.x] = capturedPiece;
+
+            if (piece.type === 'K') {
+                this.kingPositions[piece.color] = { x: from.x, y: from.y };
+            }
+
+            this.currentPlayer = piece.color;
+            this.selectedPiece = null;
+            this.renderBoard();
+        }
+
+        updateUndoButtonState() {
+            this.undoBtn.disabled = this.moveHistory.length === 0 || this.isGameOver;
+        }
+
+        switchPlayer() {
+            this.currentPlayer = this.currentPlayer === 'white' ? 'black' : 'white';
+            this.checkForGameOver();
+        }
+
+        createPieceElement(piece) { const e = document.createElement('div'); e.classList.add('piece', piece.color); e.textContent = this.getPieceUnicode(piece); return e; }
+        getPieceUnicode(piece) { const map = { 'K': '♔', 'Q': '♕', 'R': '♖', 'B': '♗', 'N': '♘', 'P': '♙' }; return map[piece.type]; }
+        isKingInCheck(kingColor) { const kingPos = this.kingPositions[kingColor]; const oppColor = kingColor === 'white' ? 'black' : 'white'; for (let y = 0; y < 8; y++) { for (let x = 0; x < 8; x++) { const p = this.board[y][x]; if (p && p.color === oppColor) { const moves = this.getPotentialMoves(p, x, y); if (moves.some(m => m.x === kingPos.x && m.y === kingPos.y)) return true; } } } return false; }
+        getAllValidMovesForPiece(piece, x, y) { const potentialMoves = this.getPotentialMoves(piece, x, y); const validMoves = []; for (const move of potentialMoves) { const op = this.board[move.y][move.x]; this.board[move.y][move.x] = piece; this.board[y][x] = null; const okp = { ...this.kingPositions[piece.color] }; if (piece.type === 'K') this.kingPositions[piece.color] = { x: move.x, y: move.y }; if (!this.isKingInCheck(piece.color)) validMoves.push(move); this.board[y][x] = piece; this.board[move.y][move.x] = op; this.kingPositions[piece.color] = okp; } return validMoves; }
+        
+        checkForGameOver() { 
+            let hasValidMove = false; 
+            for (let y = 0; y < 8; y++) { 
+                for (let x = 0; x < 8; x++) { 
+                    const p = this.board[y][x]; 
+                    if (p && p.color === this.currentPlayer) { 
+                        if (this.getAllValidMovesForPiece(p, x, y).length > 0) { 
+                            hasValidMove = true; 
+                            break; 
+                        } 
+                    } 
+                } if (hasValidMove) break; 
+            } 
+            if (!hasValidMove) { 
+                this.isGameOver = true; 
+                if (this.isKingInCheck(this.currentPlayer)) { 
+                    alert(`${this.currentPlayer === 'white' ? 'Black' : 'White'} wins by Checkmate!`); 
+                } else { 
+                    alert("Stalemate! It's a draw."); 
+                } 
+                this.updateUndoButtonState();
+            } 
+        }
+
+        getPotentialMoves(piece, x, y) { const moves = []; const addMove = (dx, dy, continuous = false) => { let newX = x + dx, newY = y + dy; while (newX >= 0 && newX < 8 && newY >= 0 && newY < 8) { const target = this.board[newY][newX]; if (target === null) moves.push({ x: newX, y: newY }); else { if (target.color !== piece.color) moves.push({ x: newX, y: newY }); break; } if (!continuous) break; newX += dx; newY += dy; } }; switch (piece.type) { case 'P': const dir = piece.color === 'white' ? -1 : 1; const startRow = piece.color === 'white' ? 6 : 1; if (y + dir >= 0 && y + dir < 8 && this.board[y + dir][x] === null) { moves.push({ x: x, y: y + dir }); if (y === startRow && this.board[y + 2 * dir][x] === null) moves.push({ x: x, y: y + 2 * dir }); } [-1, 1].forEach(d => { if (x + d >= 0 && x + d < 8 && y + dir >= 0 && y + dir < 8) { const target = this.board[y + dir][x + d]; if (target && target.color !== piece.color) moves.push({ x: x + d, y: y + dir }); } }); break; case 'R': addMove(1, 0, true); addMove(-1, 0, true); addMove(0, 1, true); addMove(0, -1, true); break; case 'N': [[1,2], [1,-2], [-1,2], [-1,-2], [2,1], [2,-1], [-2,1], [-2,-1]].forEach(([dx, dy]) => { const newX = x + dx, newY = y + dy; if (newX >= 0 && newX < 8 && newY >= 0 && newY < 8) { const target = this.board[newY][newX]; if (!target || target.color !== piece.color) { moves.push({ x: newX, y: newY }); } } }); break; case 'B': addMove(1, 1, true); addMove(1, -1, true); addMove(-1, 1, true); addMove(-1, -1, true); break; case 'Q': case 'K': for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (dx !== 0 || dy !== 0) addMove(dx, dy, piece.type === 'Q'); break; } return moves; }
+    }
+
+    // Initialize the game
+    const game = new ChessGame();
+    
+    // Add event listeners for the promotion buttons
+    document.querySelectorAll('.promotion-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const pieceType = e.currentTarget.dataset.piece;
+            game.completePromotion(pieceType);
+        });
+    });
+
+</script>
+</body>
+</html>
